@@ -182,6 +182,21 @@ When a pull changes `requirements.txt`, run `pip install -r requirements.txt` fi
   years). Table by state and year: households, women 15-50 listed in them,
   new children, new children per 1,000 women 15-50, and the ACS rate
   (B13002) (`fertility_check.md`, `output/tables/fertility_by_year.csv`).
+- **Flooding and migration** (`scripts/inspect/flood_migration.py`, run after
+  step 08 and `cohort_panel.py`): summary statistics for the 34 NC flood
+  counties. Each block group is not flooded, light or heavy for each of the
+  four flood measures (same rule as `migrate_explore.py`); the comparison is
+  the non-flooded block groups of the same counties, and 2019 is the first
+  year after the flood. Tables:
+  - who exits the 2017 cohort, by fixed 2017 characteristics, and whether
+    that selection differs between flooded and comparison areas;
+  - where the 2017 households are by flood group;
+  - year-to-year moves out of the block group, infoUSA next to MIGRATE;
+  - the same moves by income quartile;
+  - in-movers and their income percentile.
+
+  Writes `flood_migration.md`, `output/tables/flood_*.csv` and
+  `output/figures/flood_moves.png`.
 
 Logs are written to `output/logs/`. Step 01 is the slow one (19 years plus 2
 alternate versions, about 275 GB compressed): expect several hours. Run it in

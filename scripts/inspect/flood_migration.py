@@ -1,0 +1,435 @@
+"""Florence flooding and migration in the 34 NC flood counties: summary statistics.
+
+Flood groups, for each of step 02's block-group measures: not flooded (share 0), light (below
+the median of the flooded block groups), heavy (the median or more); the same rule as
+migrate_explore.py. The comparison is the non-flooded block groups of the same counties.
+infoUSA year t compares the t-1 and t files and MIGRATE year t holds the moves from t-1 to t,
+so 2019 is the first year after the flood (September 2018).
+
+Run on the server after step 08 and scripts/inspect/cohort_panel.py:
+    python scripts/inspect/flood_migration.py
+Writes output/logs/flood_migration.md, output/tables/flood_*.csv and
+output/figures/flood_moves.png (counts and shares only).
+"""
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import pandas as pd
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
+from flood_ra import db, panel, paths, settings  # noqa: E402
+from flood_ra.report import pct, table  # noqa: E402
+
+REPORT = paths.LOG_DIR / "flood_migration.md"
+TABLES = paths.REPO_ROOT / "output" / "tables"
+FIGURE = paths.REPO_ROOT / "output" / "figures" / "flood_moves.png"
+FLOOD_BG = paths.FLOOD_CLEAN / "flood_bg.parquet"
+BASE = 2017                  # the cohort: households living in a flood-county block group in 2017
+BEFORE = [2016, 2017, 2018]  # years before the flood (moves 2015-16 to 2017-18)
+AFTER = 2019                 # first year after: moves 2018-19
+GROUPS = ["not flooded", "light", "heavy"]
+COLORS = {"not flooded": "#6f6e69", "light": "#86b6ef", "heavy": "#1c5cab"}
+# fixed 2017 characteristics for the exit table: label -> column of the cohort table
+CHARS = {"race (first person)": "race", "head's age": "age", "income quartile": "income", "tenure": "tenure",
+         "children": "children", "years at the 2017 address": "years_at_address"}
+ORDER = ["white", "black", "hispanic", "asian", "other", "under 35", "35-44", "45-54", "55-64", "65 and over",
+         "1 (lowest)", "2", "3", "4 (highest)", "owner", "renter", "with children", "no children", "0-1", "2-4",
+         "5-9", "10 or more", "unknown"]
+
+
+def panel_file(t: int) -> str:
+    return (panel.DIR / f"panel_{t}.parquet").as_posix()
+
+
+def merged_file(t: int) -> str:
+    return (paths.MERGED / f"infousa_flood_{t}.parquet").as_posix()
+
+
+def flood_groups() -> pd.DataFrame:
+    """One row per block group and measure: not flooded, light or heavy."""
+    fl = pd.read_parquet(FLOOD_BG)
+    rows = []
+    for m in [c for c in fl.columns if c.startswith("bg_pct_flooded_")]:
+        v = fl[["bg_geoid", m]].dropna()
+        cut = v.loc[v[m] > 0, m].median()
+        group = pd.Series("not flooded", index=v.index)
+        group[v[m] > 0] = "light"
+        group[v[m] >= cut] = "heavy"
+        rows.append(pd.DataFrame({"bg": v["bg_geoid"].astype(str), "measure": m.replace("bg_pct_flooded_", ""),
+                                  "group": group}))
+    return pd.concat(rows, ignore_index=True)
+
+
+def locations(con, t: int) -> None:
+    """loc_cur: every household with a record in a flood block group in year t (any record type),
+    with its income percentile among the NC/SC primary families of the year."""
+    con.sql(f"""CREATE OR REPLACE TEMP TABLE income_rank AS
+        SELECT income, coalesce(sum(n) OVER (ORDER BY income ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING), 0)
+                       / nullif(sum(n) OVER () - 1, 0) AS income_pct
+        FROM (SELECT income, count(*) AS n FROM read_parquet('{panel_file(t)}')
+              WHERE in_study AND prim AND income IS NOT NULL GROUP BY income)""")
+    con.sql(f"""CREATE OR REPLACE TEMP TABLE loc_cur AS
+        WITH m AS (SELECT trim(FAMILYID) AS fid, bg_geoid AS bg FROM read_parquet('{merged_file(t)}')
+                   WHERE bg_geoid IN (SELECT bg FROM bgs)
+                   QUALIFY row_number() OVER (PARTITION BY trim(FAMILYID)
+                                              ORDER BY coalesce(trim(PRIMARY_FAMILY_IND) = '1', false) DESC) = 1)
+        SELECT p.hhid, p.prim, m.bg, r.income_pct
+        FROM read_parquet('{panel_file(t)}') p JOIN m USING (fid) LEFT JOIN income_rank r USING (income)""")
+
+
+def moves(con, t: int) -> pd.DataFrame:
+    """Primary families in a flood block group in t-1: found, moved and where to in t."""
+    return con.sql(f"""
+        SELECT o.bg, coalesce(CAST(least(4, 1 + floor(o.income_pct * 4)) AS INTEGER), 0) AS quartile,
+               count(*) AS households, count(p.hhid) AS found,
+               count(*) FILTER (WHERE p.moved) AS moved,
+               count(*) FILTER (WHERE p.moved AND c.bg IS DISTINCT FROM o.bg) AS left_bg,
+               count(*) FILTER (WHERE p.moved AND p.county IS DISTINCT FROM left(o.bg, 5)) AS left_county,
+               count(*) FILTER (WHERE p.hhid IS NOT NULL AND p.state IS DISTINCT FROM 'NC') AS left_nc
+        FROM loc_prev o
+        LEFT JOIN (SELECT hhid, state, county, moved FROM read_parquet('{panel_file(t)}')) p USING (hhid)
+        LEFT JOIN loc_cur c USING (hhid)
+        WHERE o.prim GROUP BY ALL""").df().assign(year=t)
+
+
+def in_movers(con, t: int) -> pd.DataFrame:
+    """Primary families in a flood block group in t that were not in that block group in t-1."""
+    return con.sql("""
+        SELECT c.bg, count(*) AS households, count(*) FILTER (WHERE o.hhid IS NULL) AS in_movers,
+               coalesce(sum(c.income_pct) FILTER (WHERE o.hhid IS NULL), 0) AS in_pct_sum,
+               count(c.income_pct) FILTER (WHERE o.hhid IS NULL) AS in_pct_n,
+               coalesce(sum(c.income_pct), 0) AS all_pct_sum, count(c.income_pct) AS all_pct_n
+        FROM loc_cur c LEFT JOIN loc_prev o ON o.hhid = c.hhid AND o.bg = c.bg
+        WHERE c.prim GROUP BY c.bg""").df().assign(year=t)
+
+
+def cohort_year(con, t: int) -> pd.DataFrame:
+    """Where the 2017 cohort is in year t, by 2017 block group."""
+    return con.sql(f"""
+        SELECT k.bg, count(*) AS households, count(*) FILTER (WHERE p.hhid IS NULL) AS not_found,
+               count(*) FILTER (WHERE p.addr IS NOT NULL AND k.addr IS NOT NULL AND p.addr != k.addr) AS moved,
+               count(*) FILTER (WHERE p.hhid IS NOT NULL AND p.county IS DISTINCT FROM k.county) AS other_county,
+               count(*) FILTER (WHERE p.hhid IS NOT NULL AND p.state IS DISTINCT FROM 'NC') AS other_state
+        FROM coh k LEFT JOIN (SELECT hhid, state, county, addr FROM read_parquet('{panel_file(t)}')) p USING (hhid)
+        GROUP BY k.bg""").df().assign(year=t)
+
+
+def build_cohort(con) -> None:
+    """coh: the 2017 cohort households living in a flood block group in 2017, with their
+    2017 characteristics (cohort_panel.py), address and years at the address."""
+    cohort = (panel.DIR / f"cohort_{BASE}.parquet").as_posix()
+    households = (panel.DIR / "households.parquet").as_posix()
+    lor = "CASE WHEN p.lor IS NULL THEN 'unknown' WHEN p.lor <= 1 THEN '0-1' WHEN p.lor <= 4 THEN '2-4' " \
+          "WHEN p.lor <= 9 THEN '5-9' ELSE '10 or more' END"
+    con.sql(f"""CREATE OR REPLACE TEMP TABLE coh AS
+        SELECT c.hhid, h.bg_geoid AS bg, c.county_{BASE} AS county, p.addr, c.race_{BASE} AS race,
+               c.head_age_{BASE} AS age, c.income_quartile_{BASE} AS income, c.tenure_{BASE} AS tenure,
+               c.children_{BASE} AS children, {lor} AS years_at_address
+        FROM read_parquet('{cohort}') c
+        JOIN read_parquet('{households}') h USING (hhid)
+        LEFT JOIN (SELECT hhid, addr, lor FROM read_parquet('{panel_file(BASE)}')) p USING (hhid)
+        WHERE c.year = {BASE} AND c.state_{BASE} = 'NC' AND h.bg_geoid IN (SELECT bg FROM bgs)""")
+
+
+def timing(con) -> list[str]:
+    """How late the 2018 and 2019 files were last confirmed (RECENCY_DATE, YYYYMM)."""
+    out = []
+    for t in (2018, 2019):
+        if not Path(panel_file(t)).exists():
+            continue
+        n, late, p99 = con.sql(f"""SELECT count(recency), count(*) FILTER (WHERE recency > {t}08),
+                                          quantile_disc(recency, 0.99)
+                                   FROM read_parquet('{panel_file(t)}') WHERE in_study AND prim""").fetchall()[0]
+        out.append(f"{t} file: {pct(late / n if n else None)} of primary families last confirmed after August "
+                   f"{t}; 99% by {p99}")
+    return out
+
+
+def by_group(d: pd.DataFrame, fg: pd.DataFrame, keys: list[str], counts: list[str]) -> pd.DataFrame:
+    """Sum block-group counts to measure x flood group."""
+    x = d.merge(fg, on="bg")
+    return x.groupby(["measure", "group", *keys], as_index=False)[counts].sum()
+
+
+def share(num: pd.Series, den: pd.Series) -> pd.Series:
+    return num / den.where(den > 0)
+
+
+def before_after(d: pd.DataFrame, keys: list[str], num: str, den: str, after: list[int]) -> pd.DataFrame:
+    """Pooled share in the years before the flood and in each `after` year, per keys."""
+    pre = d[d["year"].isin(BEFORE)].groupby(keys)[[num, den]].sum()
+    out = pd.DataFrame({"before": share(pre[num], pre[den])})
+    for y in after:
+        a = d[d["year"] == y].groupby(keys)[[num, den]].sum()
+        out[str(y)] = share(a[num], a[den])
+    return out.reset_index()
+
+
+def selection(con, fg_long: str, exit_year: int) -> pd.DataFrame:
+    """Shares of each 2017 characteristic among households still found in exit_year and among
+    those not found, for everyone and by flooding (light or heavy vs not flooded), per measure."""
+    rows = []
+    for label, col in CHARS.items():
+        d = con.sql(f"""SELECT k.{col} AS value, 'all' AS measure, 'all' AS flooded, f.hhid IS NULL AS exited,
+                               count(*) AS n
+                        FROM coh k LEFT JOIN found_{exit_year} f USING (hhid) GROUP BY ALL
+                        UNION ALL
+                        SELECT k.{col}, g.measure, CASE WHEN g."group" = 'not flooded' THEN 'no' ELSE 'yes' END,
+                               f.hhid IS NULL, count(*)
+                        FROM coh k JOIN {fg_long} g USING (bg) LEFT JOIN found_{exit_year} f USING (hhid)
+                        GROUP BY ALL""").df()
+        d["value"] = d["value"].fillna("unknown").astype(str)
+        d["share"] = d["n"] / d.groupby(["measure", "flooded", "exited"])["n"].transform("sum")
+        w = d.pivot_table(index="value", columns=["measure", "flooded", "exited"], values="share", fill_value=0)
+        r = pd.DataFrame({"exit_year": exit_year, "characteristic": label, "value": w.index,
+                          "stayers": w[("all", "all", False)].values, "exiters": w[("all", "all", True)].values})
+        r["gap"] = r["exiters"] - r["stayers"]
+        for m in sorted(set(d["measure"]) - {"all"}):
+            gap = {f: (w[(m, f, True)] - w[(m, f, False)]).values if (m, f, True) in w and (m, f, False) in w
+                   else float("nan") for f in ("no", "yes")}
+            r[f"gap_not_flooded_{m}"], r[f"gap_flooded_{m}"] = gap["no"], gap["yes"]
+            r[f"diff_{m}"] = r[f"gap_flooded_{m}"] - r[f"gap_not_flooded_{m}"]
+        rows.append(r.sort_values("value", key=lambda v: v.map(lambda x: ORDER.index(x) if x in ORDER else 99)))
+    return pd.concat(rows, ignore_index=True)
+
+
+def plot(infousa: pd.DataFrame, migrate: pd.DataFrame, measures: list[str], path: Path) -> None:
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    ink, ink2, grid, axis = "#0b0b0b", "#52514e", "#e1e0d9", "#c3c2b7"
+    plt.rcParams.update({"font.size": 10, "axes.edgecolor": axis, "text.color": ink, "xtick.color": ink2,
+                         "ytick.color": ink2, "axes.titlesize": 10.5, "axes.titlelocation": "left"})
+    rows = [("infoUSA households", infousa), ("MIGRATE people", migrate)]
+    fig, axes = plt.subplots(2, len(measures), figsize=(3.6 * len(measures), 7.2), sharey="row", sharex=True,
+                             layout="constrained", squeeze=False)
+    first = int(min(infousa["year"].min(), migrate["year"].min()))
+    last = int(max(infousa["year"].max(), migrate["year"].max()))
+    ends = {}
+    for i, (label, d) in enumerate(rows):
+        for j, m in enumerate(measures):
+            ax = axes[i, j]
+            x = d[d["measure"] == m]
+            for g in GROUPS:
+                s = x[x["group"] == g].sort_values("year")
+                ax.plot(s["year"], s["rate"], color=COLORS[g], lw=1.6, marker="o", ms=3.5, label=g)
+                if j == 0 and len(s):
+                    ends.setdefault(i, []).append((g, s["year"].iloc[-1], s["rate"].iloc[-1]))
+            ax.set_title(f"{label}: {m}")
+            ax.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(
+                lambda v, _: f"{100 * v:.1f}".rstrip("0").rstrip(".") + "%"))
+            ax.xaxis.set_major_locator(matplotlib.ticker.MaxNLocator(integer=True, nbins=5))
+            ax.set_xlim(first - 0.5, last + 2.2)  # room for the line labels
+            ax.grid(axis="y", color=grid, linewidth=0.6)
+            ax.set_axisbelow(True)
+            ax.spines[["top", "right"]].set_visible(False)
+            ax.tick_params(length=0)
+    for i, pts in ends.items():  # direct labels on the first panel of each row, spread apart
+        ax = axes[i, 0]
+        lo, hi = ax.get_ylim()
+        placed = []
+        for g, x, y in sorted(pts, key=lambda p: p[2]):
+            placed.append(max(y, placed[-1] + 0.07 * (hi - lo)) if placed else y)
+            ax.annotate(g, (x, placed[-1]), xytext=(4, 0), textcoords="offset points", va="center",
+                        fontsize=8.5, color=ink2)
+    handles, labels = axes[0, 0].get_legend_handles_labels()
+    fig.legend(handles, labels, loc="outside upper right", ncol=3, frameon=False)
+    fig.suptitle("Share leaving their block group each year, by flood exposure of the block group "
+                 "(NC flood counties)", x=0.01, ha="left", fontsize=12)
+    fig.savefig(path, dpi=150, facecolor="white")
+    plt.close(fig)
+
+
+def main() -> None:
+    first, last = settings.FIRST_YEAR or 2011, settings.LAST_YEAR or 2024
+    years = [t for t in range(first, last + 1) if Path(panel_file(t)).exists() and Path(merged_file(t)).exists()]
+    missing = sorted(set(range(first, last + 1)) - set(years))
+    if not FLOOD_BG.exists() or len(years) < 2:
+        sys.exit(f"needs {FLOOD_BG} (step 02) and the panel and merged files (steps 04 and 08)")
+    for p in (panel.DIR / f"cohort_{BASE}.parquet", panel.DIR / "households.parquet"):
+        if not p.exists():
+            sys.exit(f"{p} not found: run step 08 and scripts/inspect/cohort_panel.py first")
+    for folder in (TABLES, FIGURE.parent):
+        folder.mkdir(parents=True, exist_ok=True)
+    con = db.connect(threads=paths.THREADS * paths.PARALLEL)
+    fg = flood_groups()
+    measures = sorted(fg["measure"].unique())
+    con.register("fg_df", fg)
+    con.sql("CREATE OR REPLACE TEMP TABLE fg AS SELECT * FROM fg_df")
+    con.sql("CREATE OR REPLACE TEMP TABLE bgs AS SELECT DISTINCT bg FROM fg")
+    build_cohort(con)
+
+    # one pass over the years, keeping the flood block-group locations of the year before
+    mv, im, co = [], [], []
+    for i, t in enumerate(years):
+        locations(con, t)
+        if i and years[i - 1] == t - 1:
+            mv.append(moves(con, t))
+            im.append(in_movers(con, t))
+        if t > BASE:
+            co.append(cohort_year(con, t))
+        if t in (AFTER, last):
+            con.sql(f"""CREATE OR REPLACE TEMP TABLE found_{t} AS
+                        SELECT hhid FROM read_parquet('{panel_file(t)}') WHERE hhid IN (SELECT hhid FROM coh)""")
+        con.sql("CREATE OR REPLACE TEMP TABLE loc_prev AS SELECT * FROM loc_cur")
+        print(f"  {t}: done", flush=True)
+    mv, im, co = (pd.concat(x, ignore_index=True) for x in (mv, im, co))
+
+    # 0. sample
+    sample = by_group(con.sql("SELECT bg, count(*) AS households FROM coh GROUP BY bg").df(), fg, [], ["households"])
+    bgs = fg.groupby(["measure", "group"], as_index=False).size().rename(columns={"size": "block_groups"})
+    sample = bgs.merge(sample, on=["measure", "group"], how="left")
+
+    # 1. who exits
+    sel = pd.concat([selection(con, "fg", y) for y in (AFTER, last)], ignore_index=True)
+    sel.round(4).to_csv(TABLES / "flood_selection.csv", index=False)
+
+    # 2. where the 2017 households are
+    cg = by_group(co, fg, ["year"], ["households", "not_found", "moved", "other_county", "other_state"])
+    for c in ("not_found", "moved", "other_county", "other_state"):
+        cg[f"{c}_share"] = share(cg[c], cg["households"])
+    cg.round(4).to_csv(TABLES / "flood_cohort.csv", index=False)
+
+    # 3-4. year-to-year moves, infoUSA and MIGRATE
+    mvg = by_group(mv, fg, ["year", "quartile"], ["households", "found", "moved", "left_bg", "left_county", "left_nc"])
+    allq = mvg.groupby(["measure", "group", "year"], as_index=False).sum(numeric_only=True).assign(quartile=-1)
+    mvg = pd.concat([allq, mvg], ignore_index=True)
+    for c in ("left_bg", "left_county", "left_nc"):
+        mvg[f"{c}_rate"] = share(mvg[c], mvg["households"])
+    mvg["not_found_rate"] = share(mvg["households"] - mvg["found"], mvg["households"])
+    mg = pd.read_csv(TABLES / "migrate_bg.csv", dtype={"bg": str})
+    mg["out_county"] = mg["out_other_county"] + mg["out_other_state"]
+    mgg = by_group(mg, fg, ["year"], ["population", "moved_out", "out_county", "out_other_state", "moved_in"])
+    for c, n in (("moved_out", "left_bg"), ("out_county", "left_county"), ("out_other_state", "left_state"),
+                 ("moved_in", "in")):
+        mgg[f"{n}_rate"] = share(mgg[c], mgg["population"])
+    pd.concat([mvg.assign(dataset="infoUSA"), mgg.assign(dataset="MIGRATE", quartile=-1)], ignore_index=True) \
+        .round(5).to_csv(TABLES / "flood_moves.csv", index=False)
+
+    # 5. who moves in
+    img = by_group(im, fg, ["year"], ["households", "in_movers", "in_pct_sum", "in_pct_n", "all_pct_sum", "all_pct_n"])
+    img["in_rate"] = share(img["in_movers"], img["households"])
+    img["in_income_pct"] = share(img["in_pct_sum"], img["in_pct_n"])
+    img["all_income_pct"] = share(img["all_pct_sum"], img["all_pct_n"])
+    img.round(4).to_csv(TABLES / "flood_inmovers.csv", index=False)
+
+    plot(mvg[mvg["quartile"] == -1].rename(columns={"left_bg_rate": "rate"}),
+         mgg.rename(columns={"left_bg_rate": "rate"}), measures, FIGURE)
+    write_report(con, fg, sample, sel, cg, mvg, mgg, img, measures, years, missing, last)
+    print(f"wrote {REPORT}, output/tables/flood_*.csv and {FIGURE.name}")
+
+
+def pp(v) -> str:
+    return "" if pd.isna(v) else f"{100 * v:+.1f}"
+
+
+def write_report(con, fg, sample, sel, cg, mvg, mgg, img, measures, years, missing, last) -> None:
+    order = lambda d: d.assign(_g=d["group"].map({g: i for i, g in enumerate(GROUPS)})) \
+        .sort_values(["measure", "_g"]).drop(columns="_g")  # noqa: E731
+    num = lambda s: s.map(lambda v: "" if pd.isna(v) else f"{v:,.0f}")  # noqa: E731
+    s0 = order(sample)
+    t0 = pd.DataFrame({"measure": s0["measure"], "group": s0["group"], "block groups": num(s0["block_groups"]),
+                       f"{BASE} households": num(s0["households"])})
+
+    s1 = sel[sel["exit_year"] == last]
+    t1 = pd.DataFrame({"characteristic": s1["characteristic"], "value": s1["value"],
+                       "stayers": s1["stayers"].map(pct), "exiters": s1["exiters"].map(pct),
+                       "gap": s1["gap"].map(pp)})
+    for m in measures:
+        t1[m] = s1[f"diff_{m}"].map(pp)
+
+    w = cg.pivot_table(index=["measure", "group"], columns="year",
+                       values=["households", "not_found_share", "moved_share", "other_county_share",
+                               "other_state_share"]).reset_index()
+    w = order(w.set_axis(["measure", "group", *[f"{a}_{b}" for a, b in w.columns[2:]]], axis=1))
+    col = lambda name, y: w[f"{name}_{y}"] if f"{name}_{y}" in w else pd.Series(index=w.index, dtype=float)  # noqa
+    t2 = pd.DataFrame({"measure": w["measure"], "group": w["group"],
+                       "households": num(col("households", AFTER)),
+                       "not found 2018": col("not_found_share", 2018).map(pct),
+                       f"not found {AFTER}": col("not_found_share", AFTER).map(pct),
+                       f"not found {last}": col("not_found_share", last).map(pct),
+                       f"moved {AFTER}": col("moved_share", AFTER).map(pct),
+                       f"moved {last}": col("moved_share", last).map(pct),
+                       f"other county {last}": col("other_county_share", last).map(pct),
+                       f"other state {last}": col("other_state_share", last).map(pct)})
+
+    iu = before_after(mvg[mvg["quartile"] == -1], ["measure", "group"], "left_bg", "households", [AFTER])
+    mi = before_after(mgg, ["measure", "group"], "moved_out", "population", [AFTER])
+    t3 = order(iu.merge(mi, on=["measure", "group"], how="outer", suffixes=("_iu", "_mi")))
+    for s in ("iu", "mi"):
+        t3[f"change_{s}"] = t3[f"{AFTER}_{s}"] - t3[f"before_{s}"]
+        base = t3[t3["group"] == "not flooded"].set_index("measure")[f"change_{s}"]
+        t3[f"vs_{s}"] = (t3[f"change_{s}"] - t3["measure"].map(base)).where(t3["group"] != "not flooded")
+    t3s = pd.DataFrame({("", "measure"): t3["measure"], ("", "group"): t3["group"]})
+    for s, name in (("iu", "infoUSA"), ("mi", "MIGRATE")):
+        t3s[(name, "before")] = t3[f"before_{s}"].map(pct)
+        t3s[(name, str(AFTER))] = t3[f"{AFTER}_{s}"].map(pct)
+        t3s[(name, "change")] = t3[f"change_{s}"].map(pp)
+        t3s[(name, "vs not flooded")] = t3[f"vs_{s}"].map(pp)
+    t3s.columns = pd.MultiIndex.from_tuples(t3s.columns)
+
+    q = before_after(mvg[mvg["quartile"].between(1, 4)], ["measure", "group", "quartile"], "left_bg",
+                     "households", [AFTER])
+    q["change"] = q[str(AFTER)] - q["before"]
+    qw = q.pivot_table(index=["measure", "quartile"], columns="group", values="change").reset_index()
+    t4 = pd.DataFrame({"measure": qw["measure"], "income quartile": qw["quartile"].map(
+        {1: "1 (lowest)", 2: "2", 3: "3", 4: "4 (highest)"}),
+        "not flooded": qw.get("not flooded", pd.Series(dtype=float)).map(pp),
+        "heavy": qw.get("heavy", pd.Series(dtype=float)).map(pp)})
+    t4["heavy minus not flooded"] = (qw.get("heavy") - qw.get("not flooded")).map(pp) \
+        if {"heavy", "not flooded"} <= set(qw.columns) else ""
+
+    r = before_after(img, ["measure", "group"], "in_movers", "households", [AFTER, AFTER + 1])
+    p = before_after(img, ["measure", "group"], "in_pct_sum", "in_pct_n", [AFTER, AFTER + 1])
+    t5 = order(r.merge(p, on=["measure", "group"], suffixes=("_r", "_p")))
+    t5s = pd.DataFrame({("", "measure"): t5["measure"], ("", "group"): t5["group"]})
+    for y in ("before", str(AFTER), str(AFTER + 1)):
+        t5s[("in-movers, share", y)] = t5[f"{y}_r"].map(pct)
+    for y in ("before", str(AFTER), str(AFTER + 1)):
+        t5s[("their income percentile", y)] = t5[f"{y}_p"].map(lambda v: "" if pd.isna(v) else f"{100 * v:.0f}")
+    t5s.columns = pd.MultiIndex.from_tuples(t5s.columns)
+
+    before = f"{BEFORE[0]}-{BEFORE[-1]}"
+    REPORT.write_text("\n".join([
+        "# Florence flooding and migration, NC flood counties (counts and shares only)", "",
+        "Flood groups, for each measure (step 02's block-group share flooded): **not flooded** (share 0), "
+        "**light** (below the median of the flooded block groups), **heavy** (the median or more). The "
+        "comparison is the non-flooded block groups of the same 34 counties. infoUSA year t compares the "
+        f"t-1 and t files and MIGRATE year t holds the moves from t-1 to t, so {AFTER} is the first year after "
+        f"the flood (September 2018); 'before' pools {before}. Timing check: " + "; ".join(timing(con)) + ".", "",
+        "## Sample", "",
+        f"{BASE} households: the {BASE} cohort (primary families in NC, `cohort_panel.py`) living in a flood "
+        "block group in 2017.", "",
+        *table(t0),
+        f"## 1. Who exits ({BASE} cohort, not found in {last})", "",
+        f"Shares of each {BASE} characteristic among households still found in {last} (stayers) and not found "
+        "(exiters); gap: exiters minus stayers, in percentage points. Last columns, one per flood measure: the "
+        "gap in flooded block groups (light or heavy) minus the gap in non-flooded ones. Near 0 means exits "
+        f"select the same households in flooded and comparison areas. {AFTER}: `flood_selection.csv`.", "",
+        *table(t1),
+        f"## 2. Where the {BASE} households are", "",
+        f"Shares of the group's {BASE} households: not found; moved (found at an address other than the {BASE} "
+        f"one); in another county; in another state. 2018 is before the flood.", "",
+        *table(t2),
+        "## 3. Year-to-year moves: infoUSA vs MIGRATE", "",
+        f"Share leaving their block group in the year: infoUSA, primary families in a flood block group the "
+        f"year before; MIGRATE, people. Change: {AFTER} minus {before}, in points; vs not flooded: the change "
+        "minus the not-flooded change. All years: `flood_moves.csv` and `output/figures/flood_moves.png`.", "",
+        *table(t3s),
+        "## 4. By income (infoUSA)", "",
+        f"Change in the share leaving their block group, {AFTER} minus {before}, in points, by income quartile "
+        "the year before (within-year rank among NC/SC primary families).", "",
+        *table(t4),
+        "## 5. Who moves in (infoUSA)", "",
+        "In-movers: primary families in the block group that were not there the year before, as a share of "
+        "its primary families; their mean income percentile (within-year rank among NC/SC primary families, "
+        "0-100; 50 = middle). `flood_inmovers.csv` also has every year and all households' percentile.", "",
+        *table(t5s),
+        *([f"Years without panel or merged files: {', '.join(map(str, missing))}.", ""] if missing else []),
+    ]))
+
+
+if __name__ == "__main__":
+    main()
