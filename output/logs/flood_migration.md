@@ -22,36 +22,39 @@ nc_fldex       heavy          606         355,585
   sfincs       heavy          582         356,317
 ```
 
+Block groups each map calls flooded (light or heavy): asu_s1 2,170 of 2,261 (96%); gfd 407 of 2,261 (18%); nc_fldex 1,211 of 2,231 (54%); sfincs 1,164 of 2,261 (51%). With asu_s1 the comparison group is under a tenth of the block groups (91), too small to rely on.
+
 ## 1. Who exits (2017 cohort, not found in 2024)
 
-Shares of each 2017 characteristic among households still found in 2024 (stayers) and not found (exiters); gap: exiters minus stayers, in percentage points. Last columns, one per flood measure: the gap in flooded block groups (light or heavy) minus the gap in non-flooded ones. Near 0 means exits select the same households in flooded and comparison areas. 2019: `flood_selection.csv`.
+Exit rate: share of the 2017 households of that type not found in 2024. One column per flood measure: the exit rate in flooded block groups (light or heavy) minus the rate for the same type of household in non-flooded ones, in points. Read within a characteristic: if, say, owners and renters show about the same number, flooding did not change which of them left the data. A shift shared by every value of a characteristic (and by the all-households row) comes from other differences between the areas, such as fewer renters in flooded ones; characteristics are taken one at a time. `flood_selection.csv` adds 2019 and, for checking balance, each type's share of all households and of those still found, by area.
 
 ```
-           characteristic         value stayers exiters   gap asu_s1   gfd nc_fldex sfincs
-      race (first person)         white   81.2%   76.6%  -4.6   +6.6  +3.9     +2.5   +2.4
-      race (first person)         black    8.9%   11.0%  +2.1   -8.8  -2.4     -1.8   -1.8
-      race (first person)      hispanic    3.9%    5.5%  +1.7   +0.6  -0.9     -0.2   -0.4
-      race (first person)         asian    1.4%    1.7%  +0.4   +0.6  -0.3     -0.3   -0.3
-      race (first person)         other    0.7%    0.8%  +0.1   -0.1  -0.1     -0.1   -0.0
-      race (first person)       unknown    4.0%    4.3%  +0.3   +1.1  -0.2     -0.1   +0.0
-               head's age      under 35   12.4%   27.7% +15.3  -10.3  -8.9     -7.0   -7.7
-               head's age         35-44   15.3%   16.6%  +1.3   +3.1  -0.4     +0.7   +0.3
-               head's age         45-54   20.4%   16.5%  -3.9   +5.6  +2.9     +2.3   +1.7
-               head's age         55-64   22.2%   15.8%  -6.4   +0.8  +3.5     +2.1   +2.4
-               head's age   65 and over   29.7%   23.4%  -6.3   +0.8  +2.8     +1.9   +3.2
-          income quartile    1 (lowest)   19.5%   38.8% +19.3   -9.8  -9.7     -5.8   -5.0
-          income quartile             2   23.7%   28.7%  +5.0   -1.4  +1.7     +0.4   -0.4
-          income quartile             3   26.7%   19.5%  -7.2   -0.9  +6.1     +1.6   +0.2
-          income quartile   4 (highest)   30.1%   13.0% -17.1  +12.1  +1.9     +3.8   +5.2
-                   tenure         owner   81.1%   49.6% -31.5   +9.4 +11.3     +7.6   +9.2
-                   tenure        renter    6.6%   23.1% +16.5  -10.9 -12.0    -11.3  -13.5
-                   tenure       unknown   12.3%   27.2% +14.9   +1.6  +0.8     +3.8   +4.3
-                 children with children   39.1%   16.1% -23.0   +6.9  +1.7     +1.1   +0.9
-                 children   no children   60.9%   83.9% +23.0   -6.9  -1.7     -1.1   -0.9
-years at the 2017 address           0-1    9.0%   27.2% +18.2   -6.1  -4.9     -4.3   -4.9
-years at the 2017 address           2-4   11.0%   16.6%  +5.6   +2.8  -1.5     -0.0   +0.3
-years at the 2017 address           5-9   19.5%   21.4%  +2.0   +3.4  -1.2     +0.8   +1.1
-years at the 2017 address    10 or more   60.5%   34.7% -25.8   -0.0  +7.6     +3.6   +3.6
+           characteristic         value exit rate asu_s1  gfd nc_fldex sfincs
+           all households                   36.3%   -0.2 -1.7     -1.6   -2.9
+      race (first person)         white     34.9%   +2.2 -0.5     -0.7   -2.0
+      race (first person)         black     41.3%  -10.8 -6.3     -3.4   -4.4
+      race (first person)      hispanic     44.9%   +2.1 -3.3     -1.4   -4.4
+      race (first person)         asian     41.9%   +7.4 -4.2     -3.0   -1.1
+      race (first person)         other     40.5%   -0.3 -4.1     -2.4   -2.0
+      race (first person)       unknown     38.1%   +5.0 -3.1     -1.9   -2.4
+               head's age      under 35     56.0%  -10.0 -6.9     -5.3   -8.1
+               head's age         35-44     38.2%   +4.1 -1.9     -0.3   -2.3
+               head's age         45-54     31.5%   +4.3 +1.8     +1.2   -0.7
+               head's age         55-64     28.8%   +1.5 +3.1     +1.7   +0.9
+               head's age   65 and over     30.9%   +2.7 +1.8     +1.3   +0.9
+          income quartile    1 (lowest)     53.1%   -6.8 -5.6     -5.1   -6.8
+          income quartile             2     40.8%   -5.3 -0.2     -1.7   -4.1
+          income quartile             3     29.4%   +2.4 +4.5     +0.6   -1.7
+          income quartile   4 (highest)     19.7%   -0.2 +4.4     +1.4   -0.6
+                   tenure         owner     25.8%   +3.2 +3.3     +2.3   +2.0
+                   tenure        renter     66.5%   -5.3 -1.5     -0.3   +0.3
+                   tenure       unknown     55.8%   -3.5 -0.2     +0.4   -0.6
+                 children with children     19.0%   +0.7 -1.1     -0.4   -1.0
+                 children   no children     43.9%   -3.7 -2.6     -2.0   -3.3
+years at the 2017 address           0-1     63.2%   -4.8 -4.3     -2.2   -4.0
+years at the 2017 address           2-4     46.2%   +5.7 -4.1     -0.9   -1.2
+years at the 2017 address           5-9     38.5%   +3.5 -3.0     -0.6   -1.6
+years at the 2017 address    10 or more     24.6%   +1.7 +2.8     +1.7   +0.8
 ```
 
 ## 2. Where the 2017 households are
@@ -93,6 +96,29 @@ nc_fldex       heavy    3.8% 3.2%   -0.6           +0.6   10.9% 10.0%   -0.9    
   sfincs not flooded    5.4% 4.1%   -1.3                  13.6% 11.9%   -1.7               
   sfincs       light    4.0% 3.1%   -0.9           +0.4   11.2%  9.9%   -1.3           +0.4
   sfincs       heavy    3.9% 3.3%   -0.6           +0.7   11.4% 10.4%   -1.0           +0.8
+```
+
+### The same gap by year
+
+Heavily flooded minus non-flooded block groups, share leaving the block group, in points, by year: stable before the flood means the 2019 change is not a continuing trend. Figure: `output/figures/flood_gaps.png`; light minus not flooded and the not-found gap: `flood_gaps.csv`.
+
+```
+      asu_s1             gfd         nc_fldex          sfincs        
+year infoUSA MIGRATE infoUSA MIGRATE  infoUSA MIGRATE infoUSA MIGRATE
+2011            -1.6            +0.4             -2.3            -2.6
+2012    -0.7    -1.3    -0.5    +0.2     -0.9    -2.2    -1.2    -2.2
+2013    -0.9    -1.9    -0.6    +0.4     -1.2    -2.2    -1.5    -2.4
+2014    -0.9    -2.4    -0.6    +0.3     -1.4    -2.6    -1.5    -2.5
+2015    -0.7    -2.1    -0.6    +0.6     -1.3    -2.6    -1.5    -2.6
+2016    -0.8    -2.6    -0.3    +0.6     -1.4    -2.6    -1.6    -2.5
+2017    -0.5    -1.8    -0.3    +0.7     -1.1    -2.2    -1.3    -2.2
+2018    -0.8    -1.7    -0.3    +0.5     -1.4    -2.1    -1.6    -2.1
+2019    -0.3    -1.6    +0.1    +0.9     -0.7    -1.6    -0.7    -1.5
+2020    -0.5            -0.1             -1.0            -1.1        
+2021    -0.6            -0.0             -1.1            -1.3        
+2022    -0.4            -0.2             -1.1            -1.3        
+2023    -0.1            -0.3             -0.9            -1.0        
+2024    -0.0            -0.1             -0.6            -0.8        
 ```
 
 ## 4. By income (infoUSA)
