@@ -206,6 +206,10 @@ When a pull changes `requirements.txt`, run `pip install -r requirements.txt` fi
   heavy) and an overlay of how many maps call each block group heavily
   flooded. Outlines from the flood file (`bg_polygons` in settings.yaml)
   and Census 2010 counties (`flood_maps.md`, `output/figures/flood_maps.png`).
+- **Key tables PDF** (`scripts/inspect/flood_tables_pdf.py`): seven tables of
+  the flood summaries' main results, built from the committed
+  `output/tables/flood_*.csv`, so it runs anywhere (needs reportlab):
+  `output/reports/flood_key_tables.pdf`.
 
 Logs are written to `output/logs/`. Step 01 is the slow one (19 years plus 2
 alternate versions, about 275 GB compressed): expect several hours. Run it in

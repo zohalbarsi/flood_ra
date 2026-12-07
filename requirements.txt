@@ -5,3 +5,4 @@ pyyaml>=6
 geopandas>=1.0
 pyogrio>=0.7
 matplotlib>=3.7
+reportlab>=4

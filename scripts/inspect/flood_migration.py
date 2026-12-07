@@ -34,7 +34,7 @@ GROUPS = flood.GROUPS
 COLORS = {"not flooded": "#6f6e69", "light": "#86b6ef", "heavy": "#1c5cab"}
 # fixed 2017 characteristics for the exit table: label -> column of the cohort table
 CHARS = {"race (first person)": "race", "head's age": "age", "income quartile": "income", "tenure": "tenure",
-         "children": "children", "years at the 2017 address": "years_at_address"}
+         "children": "children", "years at the address": "years_at_address"}
 ORDER = ["white", "black", "hispanic", "asian", "other", "under 35", "35-44", "45-54", "55-64", "65 and over",
          "1 (lowest)", "2", "3", "4 (highest)", "owner", "renter", "with children", "no children", "0-1", "2-4",
          "5-9", "10 or more", "unknown"]
