@@ -57,6 +57,40 @@ years at the 2017 address           5-9     38.5%   +3.5 -3.0     -0.6   -1.6
 years at the 2017 address    10 or more     24.6%   +1.7 +2.8     +1.7   +0.8
 ```
 
+### Before and after the flood
+
+The same comparison over three years before the flood (2014 households, not found in 2017) and three years after it started (2017 households, not found in 2020), each with its own households' characteristics and block groups; gfd, nc_fldex, sfincs only (all four: `flood_selection.csv`). Read the change within a characteristic: if renters' change is larger than owners', flooding made renters more likely than owners to leave the data, compared with before. A change shared by every value (and by the all-households row) comes from other shifts, such as the household mix changing between the two periods; equal changes mean whatever differs between flooded and comparison areas in who exits was already there before the flood.
+
+```
+                                           gfd              nc_fldex              sfincs             
+           characteristic         value before after change   before after change before after change
+           all households                 -2.6  -2.4   +0.2     -2.7  -2.1   +0.6   -3.6  -2.8   +0.8
+      race (first person)         white   -1.3  -1.3   -0.1     -1.5  -1.3   +0.1   -2.3  -1.9   +0.3
+      race (first person)         black   -7.2  -4.4   +2.8     -5.5  -2.9   +2.6   -6.7  -3.2   +3.5
+      race (first person)      hispanic   -1.7  -3.1   -1.4     -3.5  -2.7   +0.8   -4.5  -4.3   +0.2
+      race (first person)         asian   -7.1  -5.0   +2.1     -5.0  -4.3   +0.8   -4.6  -2.9   +1.7
+      race (first person)         other   -4.8  -4.2   +0.6     -4.5  -2.9   +1.6   -4.7  -3.5   +1.2
+      race (first person)       unknown   -3.3  -4.0   -0.7     -2.4  -2.7   -0.3   -2.5  -3.1   -0.6
+               head's age      under 35   -6.0  -6.4   -0.3     -5.9  -6.1   -0.2   -8.5  -7.7   +0.8
+               head's age         35-44   -0.9  -0.6   +0.3     -0.7  +0.2   +0.9   -2.8  -1.7   +1.1
+               head's age         45-54   +1.4  +1.8   +0.5     +0.7  +1.2   +0.5   -0.3  +0.1   +0.3
+               head's age         55-64   +1.4  +2.0   +0.5     +0.4  +1.1   +0.7   +0.2  +0.8   +0.6
+               head's age   65 and over   +0.6  -0.1   -0.7     -0.4  +0.1   +0.5   -0.2  +0.1   +0.3
+          income quartile    1 (lowest)   -6.4  -5.5   +0.9     -5.7  -5.8   -0.1   -7.6  -6.5   +1.1
+          income quartile             2   -0.5  -1.1   -0.6     -2.6  -2.0   +0.6   -4.9  -3.6   +1.3
+          income quartile             3   +2.3  +2.1   -0.2     -0.1  -0.0   +0.0   -1.6  -1.8   -0.1
+          income quartile   4 (highest)   +2.0  +2.6   +0.6     +0.9  +0.6   -0.3   +0.4  -0.5   -0.9
+                   tenure         owner   +2.3  +1.7   -0.6     +1.5  +1.3   -0.2   +1.5  +1.5   +0.0
+                   tenure        renter   -3.4  -2.2   +1.2     -1.6  -1.2   +0.4   -1.0  +0.4   +1.3
+                   tenure       unknown   +0.2  -0.2   -0.4     +0.2  +0.2   -0.1   -0.3  -0.5   -0.2
+                 children with children   -0.4  -0.3   +0.1     -0.0  +0.0   +0.1   -0.4  -0.2   +0.2
+                 children   no children   -3.6  -3.8   -0.1     -3.3  -3.1   +0.3   -4.1  -3.7   +0.4
+years at the 2017 address           0-1   -2.5  -4.3   -1.7     -0.5  -2.7   -2.2   -1.1  -3.3   -2.2
+years at the 2017 address           2-4   -5.8  -3.3   +2.6     -5.1  -1.1   +4.0   -5.5  -1.0   +4.5
+years at the 2017 address           5-9   -1.7  -1.8   -0.1     -0.6  -0.6   +0.0   -2.0  -1.5   +0.5
+years at the 2017 address    10 or more   +1.2  +0.8   -0.4     +0.4  +0.7   +0.3   +0.2  +0.5   +0.3
+```
+
 ## 2. Where the 2017 households are
 
 Shares of the group's 2017 households: not found; moved (found at an address other than the 2017 one); in another county; in another state. 2018 is before the flood.
@@ -119,6 +153,27 @@ year infoUSA MIGRATE infoUSA MIGRATE  infoUSA MIGRATE infoUSA MIGRATE
 2022    -0.4            -0.2             -1.1            -1.3        
 2023    -0.1            -0.3             -0.9            -1.0        
 2024    -0.0            -0.1             -0.6            -0.8        
+```
+
+As a ratio (heavily flooded rate divided by the non-flooded rate). Unlike the difference, it does not shrink when every group's rate falls.
+
+```
+      asu_s1             gfd         nc_fldex          sfincs        
+year infoUSA MIGRATE infoUSA MIGRATE  infoUSA MIGRATE infoUSA MIGRATE
+2011            0.89            1.03             0.84            0.83
+2012    0.84    0.91    0.89    1.02     0.80    0.85    0.75    0.85
+2013    0.82    0.87    0.87    1.03     0.75    0.85    0.71    0.83
+2014    0.82    0.84    0.88    1.02     0.72    0.82    0.70    0.83
+2015    0.86    0.86    0.88    1.05     0.74    0.82    0.72    0.82
+2016    0.85    0.83    0.94    1.05     0.74    0.82    0.72    0.83
+2017    0.88    0.87    0.92    1.05     0.74    0.83    0.72    0.84
+2018    0.86    0.87    0.95    1.04     0.75    0.83    0.73    0.83
+2019    0.93    0.86    1.02    1.08     0.82    0.87    0.82    0.87
+2020    0.88            0.96             0.75            0.75        
+2021    0.87            1.00             0.75            0.73        
+2022    0.91            0.96             0.74            0.72        
+2023    0.97            0.92             0.76            0.75        
+2024    0.98            0.95             0.78            0.74        
 ```
 
 ## 4. By income (infoUSA)
