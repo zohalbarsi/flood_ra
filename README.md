@@ -188,15 +188,16 @@ When a pull changes `requirements.txt`, run `pip install -r requirements.txt` fi
   four flood measures (same rule as `migrate_explore.py`); the comparison is
   the non-flooded block groups of the same counties, and 2019 is the first
   year after the flood. Tables:
-  - who exits the 2017 cohort, by fixed 2017 characteristics, and whether
-    that selection differs between flooded and comparison areas;
+  - who exits the 2017 cohort: the exit rate of each type of household
+    (fixed 2017 characteristics) in flooded minus comparison areas;
   - where the 2017 households are by flood group;
-  - year-to-year moves out of the block group, infoUSA next to MIGRATE;
+  - year-to-year moves out of the block group, infoUSA next to MIGRATE,
+    and the heavily flooded minus non-flooded gap by year;
   - the same moves by income quartile;
   - in-movers and their income percentile.
 
-  Writes `flood_migration.md`, `output/tables/flood_*.csv` and
-  `output/figures/flood_moves.png`.
+  Writes `flood_migration.md`, `output/tables/flood_*.csv`,
+  `output/figures/flood_moves.png` and `flood_gaps.png`.
 
 Logs are written to `output/logs/`. Step 01 is the slow one (19 years plus 2
 alternate versions, about 275 GB compressed): expect several hours. Run it in
