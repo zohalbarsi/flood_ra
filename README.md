@@ -183,21 +183,29 @@ When a pull changes `requirements.txt`, run `pip install -r requirements.txt` fi
   new children, new children per 1,000 women 15-50, and the ACS rate
   (B13002) (`fertility_check.md`, `output/tables/fertility_by_year.csv`).
 - **Flooding and migration** (`scripts/inspect/flood_migration.py`, run after
-  step 08 and `cohort_panel.py`): summary statistics for the 34 NC flood
-  counties. Each block group is not flooded, light or heavy for each of the
-  four flood measures (same rule as `migrate_explore.py`); the comparison is
-  the non-flooded block groups of the same counties, and 2019 is the first
-  year after the flood. Tables:
+  step 08): summary statistics for the 34 NC flood counties. Each block
+  group is not flooded, light or heavy for each of the four flood measures
+  (`src/flood_ra/flood.py`, the rule of `migrate_explore.py`); the
+  comparison is the non-flooded block groups of the same counties, and 2019
+  is the first year after the flood. Tables:
   - who exits the 2017 cohort: the exit rate of each type of household
-    (fixed 2017 characteristics) in flooded minus comparison areas;
+    in flooded minus comparison areas;
+  - the same over three years before the flood (2014 households, not
+    found in 2017) and after it (2017 to 2020), and the change;
   - where the 2017 households are by flood group;
   - year-to-year moves out of the block group, infoUSA next to MIGRATE,
-    and the heavily flooded minus non-flooded gap by year;
+    and heavily flooded vs non-flooded by year, as a difference and as a
+    ratio;
   - the same moves by income quartile;
   - in-movers and their income percentile.
 
   Writes `flood_migration.md`, `output/tables/flood_*.csv`,
   `output/figures/flood_moves.png` and `flood_gaps.png`.
+- **Flood maps** (`scripts/inspect/flood_maps.py`, run after step 02): NC
+  block groups under each of the four flood measures (not flooded, light,
+  heavy) and an overlay of how many maps call each block group heavily
+  flooded. Outlines from the flood file (`bg_polygons` in settings.yaml)
+  and Census 2010 counties (`flood_maps.md`, `output/figures/flood_maps.png`).
 
 Logs are written to `output/logs/`. Step 01 is the slow one (19 years plus 2
 alternate versions, about 275 GB compressed): expect several hours. Run it in

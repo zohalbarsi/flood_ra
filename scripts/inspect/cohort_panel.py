@@ -36,19 +36,7 @@ GROUPS = {"state": "state", "tenure": "tenure", "race": "race", "income": "incom
           "children": "children", "head's age": "head_age"}
 
 
-def age(c: str) -> str:  # HEAD_HH_AGE_CODE: A <25, B 25-29, ..., I 60-64, J-M 65+ (README codebook)
-    return (f"CASE WHEN {c} IN ('A', 'B', 'C') THEN 'under 35' WHEN {c} IN ('D', 'E') THEN '35-44' "
-            f"WHEN {c} IN ('F', 'G') THEN '45-54' WHEN {c} IN ('H', 'I') THEN '55-64' "
-            f"WHEN {c} IN ('J', 'K', 'L', 'M') THEN '65 and over' ELSE 'unknown' END")
-
-
-def race(c: str) -> str:  # broad group of the first person's ethnicity code (ethnicity.py)
-    return (f"CASE WHEN {c} IN ('white', 'black', 'hispanic', 'asian') THEN {c} "
-            f"WHEN {c} IS NULL THEN 'unknown' ELSE 'other' END")
-
-
-def children(c: str) -> str:
-    return f"CASE {c} WHEN 1 THEN 'with children' WHEN 0 THEN 'no children' ELSE 'unknown' END"
+age, race, children = panel.age_band, panel.race_group, panel.children_group
 
 
 def panel_file(year: int) -> str:

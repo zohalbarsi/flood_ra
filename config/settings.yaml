@@ -28,6 +28,7 @@ flood_files:
   bg: florence_block_group_flood_exposure.csv
   block: florence_census_block_flood_exposure.csv
   block_polygons: florence_census_block_flood_exposure.geojson   # outlines for the block merge
+  bg_polygons: florence_block_group_flood_exposure.geojson     # outlines for the flood maps
 
 # Which infoUSA columns build the tract / block-group IDs for the merge:
 geo_family: als2010
